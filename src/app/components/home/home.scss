@@ -653,3 +653,53 @@
     padding: 28px;
   }
 }
+
+.data-warning {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(239, 68, 68, 0.14);
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.backup-card {
+  padding: 20px;
+}
+
+.backup-text {
+  margin: 0 0 10px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.backup-reminder {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.backup-actions .primary-button {
+  flex: 1 1 180px;
+}
+
+.backup-import {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.backup-message {
+  margin: 14px 0 0;
+  color: var(--text);
+  font-size: 0.92rem;
+}

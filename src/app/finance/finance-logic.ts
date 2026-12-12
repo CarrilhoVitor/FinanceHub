@@ -1,0 +1,131 @@
+import { Transaction, TransactionType } from './finance-data';
+
+export interface CategoryBudget {
+  category: string;
+  spent: number;
+  limit: number | null;
+  percent: number;
+  remaining: number | null;
+  over: boolean;
+  remainingText: string;
+}
+
+export const ESSENTIAL_CATEGORIES = [
+  'Moradia',
+  'Alimentação',
+  'Transporte',
+  'Saúde',
+  'Educação',
+  'Lazer',
+  'Outros',
+];
+
+const brl = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+  maximumFractionDigits: 0,
+});
+
+/** Chave de mês no formato mm/aa, a mesma usada nas datas salvas. */
+export function getMonthKey(date: Date): string {
+  return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getFullYear()).slice(-2)}`;
+}
+
+export function monthKeyToDate(key: string): Date {
+  const [month, year] = key.split('/');
+  return new Date(2000 + Number(year), Number(month) - 1, 1);
+}
+
+export function formatMonthLabel(key: string): string {
+  const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const [month, year] = key.split('/');
+  return `${months[Number(month) - 1]}/${year}`;
+}
+
+export function entryMonth(entry: Transaction): string {
+  const [, month, year] = entry.date.split('/');
+  return `${month}/${year}`;
+}
+
+/** Meses com dados, do mais antigo ao atual, sempre incluindo o mês atual. */
+export function availableMonths(entries: Transaction[], now: Date = new Date()): string[] {
+  const keys = new Set<string>([getMonthKey(now)]);
+  entries.forEach((entry) => keys.add(entryMonth(entry)));
+  return [...keys].sort(
+    (a, b) => monthKeyToDate(a).getTime() - monthKeyToDate(b).getTime()
+  );
+}
+
+export function entriesOfMonth(entries: Transaction[], monthKey: string): Transaction[] {
+  return entries.filter((entry) => entryMonth(entry) === monthKey);
+}
+
+export function sumByType(entries: Transaction[], type: TransactionType): number {
+  return entries
+    .filter((entry) => entry.type === type)
+    .reduce((sum, entry) => sum + entry.amount, 0);
+}
+
+/** Dias que faltam para o mês selecionado acabar (0 se não for o mês atual). */
+export function daysLeftInMonth(selectedMonth: string, now: Date = new Date()): number {
+  if (selectedMonth !== getMonthKey(now)) {
+    return 0;
+  }
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return daysInMonth - now.getDate() + 1;
+}
+
+export function buildRemainingText(
+  limit: number | null,
+  remaining: number | null,
+  over: boolean,
+  daysLeft: number
+): string {
+  if (limit === null || remaining === null) {
+    return 'Sem limite definido para esta categoria.';
+  }
+  if (over) {
+    return `Estourou ${brl.format(Math.abs(remaining))} do limite.`;
+  }
+  if (daysLeft > 0) {
+    const perDay = remaining / daysLeft;
+    return `Restam ${brl.format(remaining)} — ${brl.format(perDay)}/dia até o fim do mês.`;
+  }
+  return `Restam ${brl.format(remaining)}.`;
+}
+
+/** Gasto do mês por categoria essencial, com limite e progresso do orçamento. */
+export function categoryBudgets(
+  monthEntries: Transaction[],
+  budgets: Record<string, number>,
+  daysLeft: number,
+  categories: string[] = ESSENTIAL_CATEGORIES
+): CategoryBudget[] {
+  const spentByCategory = new Map<string, number>(
+    categories.map((category) => [category, 0])
+  );
+
+  monthEntries.forEach((entry) => {
+    if (entry.type !== 'expense') {
+      return;
+    }
+    const categoryKey = categories.includes(entry.category) ? entry.category : 'Outros';
+    spentByCategory.set(categoryKey, (spentByCategory.get(categoryKey) ?? 0) + entry.amount);
+  });
+
+  return categories.map((category) => {
+    const spent = spentByCategory.get(category) ?? 0;
+    const limit = budgets[category] ?? null;
+    const remaining = limit === null ? null : limit - spent;
+    const over = limit !== null && spent > limit;
+    return {
+      category,
+      spent,
+      limit,
+      percent: limit === null || limit <= 0 ? 0 : Math.min((spent / limit) * 100, 100),
+      remaining,
+      over,
+      remainingText: buildRemainingText(limit, remaining, over, daysLeft),
+    };
+  });
+}
