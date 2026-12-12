@@ -1,12 +1,16 @@
 import { Transaction } from './finance-data';
 import {
   availableMonths,
+  categoriesForType,
   categoryBudgets,
   daysLeftInMonth,
   entriesOfMonth,
   formatMonthLabel,
   getMonthKey,
+  inputDateToStorage,
+  storageDateToInput,
   sumByType,
+  todayInputDate,
 } from './finance-logic';
 
 function tx(partial: Partial<Transaction>): Transaction {
@@ -98,5 +102,30 @@ describe('categoryBudgets', () => {
     const budgets = categoryBudgets(december, { Alimentação: 1000 }, 0);
     const food = budgets.find((b) => b.category === 'Alimentação')!;
     expect(food.remainingText).not.toContain('/dia');
+  });
+});
+
+describe('categorias por tipo e datas do formulário', () => {
+  it('separa categorias de receita e despesa', () => {
+    expect(categoriesForType('income')).toEqual(['Salário', 'Freelance', 'Outros']);
+    expect(categoriesForType('expense')).toContain('Moradia');
+    expect(categoriesForType('expense')).not.toContain('Salário');
+    expect(categoriesForType('expense')).toContain('Outros');
+  });
+
+  it('converte entre o input date e o formato salvo', () => {
+    expect(inputDateToStorage('2026-12-05')).toBe('05/12/26');
+    expect(storageDateToInput('05/12/26')).toBe('2026-12-05');
+    expect(inputDateToStorage('2025-11-30')).toBe('30/11/25');
+  });
+
+  it('rejeita data inválida do formulário', () => {
+    expect(inputDateToStorage('2026-02-31')).toBeNull();
+    expect(inputDateToStorage('')).toBeNull();
+    expect(inputDateToStorage('05/12/2026')).toBeNull();
+  });
+
+  it('gera a data de hoje no formato do input', () => {
+    expect(todayInputDate(new Date(2026, 0, 3))).toBe('2026-01-03');
   });
 });
