@@ -21,6 +21,8 @@ import {
   availableMonths,
   categoriesForType,
   categoryBudgets,
+  categoryDistribution,
+  compareWithPreviousMonth,
   daysLeftInMonth,
   entriesOfMonth,
   entryMonth,
@@ -28,6 +30,7 @@ import {
   formatMonthLabel,
   getMonthKey,
   inputDateToStorage,
+  monthlyTrend,
   sortEntries,
   storageDateToInput,
   sumByType,
@@ -236,6 +239,26 @@ export class Home {
 
   protected readonly filteredTotal = computed(() => this.filteredHistory().length);
   protected readonly recentTotal = computed(() => this.filteredEntriesByMonth().length);
+
+  /** Evolução dos 6 meses até o selecionado, com altura das barras em %. */
+  protected readonly reportTrend = computed(() => {
+    const trend = monthlyTrend(this.entries(), this.selectedMonth(), 6);
+    const max = Math.max(...trend.flatMap((month) => [month.income, month.expense]), 1);
+    return trend.map((month) => ({
+      ...month,
+      incomeHeight: Math.round((month.income / max) * 100),
+      expenseHeight: Math.round((month.expense / max) * 100),
+      selected: month.key === this.selectedMonth(),
+    }));
+  });
+
+  protected readonly monthComparison = computed(() =>
+    compareWithPreviousMonth(this.entries(), this.selectedMonth())
+  );
+
+  protected readonly categoryShares = computed(() =>
+    categoryDistribution(this.filteredEntriesByMonth())
+  );
 
   protected clearFilters() {
     this.searchQuery.set('');

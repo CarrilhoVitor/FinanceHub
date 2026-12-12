@@ -196,3 +196,23 @@ select {
 .history-count{margin:0;color:var(--muted);font-size:.9rem}
 .history-more{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+
+/* Relatórios: evolução, comparativo e distribuição por categoria */
+.reports-card{padding:20px}
+.trend-chart{display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:8px}
+.trend-month{flex:1;display:grid;gap:8px;justify-items:center;height:100%}
+.trend-bars{display:flex;align-items:flex-end;gap:4px;height:100%;width:100%;justify-content:center}
+.trend-bar{width:38%;max-width:22px;min-height:3px;border-radius:6px 6px 0 0}
+.income-bar{background:#79d5ae}
+.expense-bar{background:#ff8a66}
+.trend-month small{color:var(--muted);font-size:.78rem}
+.trend-month.selected small{color:var(--text);font-weight:700}
+.trend-legend{margin-top:12px}
+.comparison{margin-top:20px}
+.comparison-title{margin:0 0 10px;color:var(--muted)}
+.comparison-list{margin:0;padding:0;list-style:none;display:grid;gap:8px;color:var(--text)}
+.comparison-list .positive{color:var(--income,#79d5ae)}
+.comparison-list .negative{color:var(--expense,#ff8a66)}
+.category-shares{margin-top:22px;display:grid;gap:14px}
+.share-head{display:flex;justify-content:space-between;gap:14px;margin-bottom:6px;color:var(--text)}
+.share-fill{background:var(--accent)}

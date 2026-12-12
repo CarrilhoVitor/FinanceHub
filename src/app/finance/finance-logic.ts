@@ -232,3 +232,120 @@ export function sortEntries(entries: Transaction[], sort: HistorySort): Transact
     })
     .map(({ entry }) => entry);
 }
+
+export interface MonthTotals {
+  key: string;
+  label: string;
+  income: number;
+  expense: number;
+  balance: number;
+}
+
+export interface CategoryChange {
+  category: string;
+  current: number;
+  previous: number;
+  delta: number;
+}
+
+export interface MonthComparison {
+  current: MonthTotals;
+  previous: MonthTotals;
+  incomeDelta: number;
+  expenseDelta: number;
+  balanceDelta: number;
+  /** (receitas - despesas) / receitas do mês, ou null sem receita. */
+  savingsRate: number | null;
+  biggestCategoryChange: CategoryChange | null;
+}
+
+export interface CategoryShare {
+  category: string;
+  spent: number;
+  /** Percentual das despesas do mês (0-100). */
+  percent: number;
+}
+
+/** Os N meses terminando no mês dado, do mais antigo ao mais recente. */
+export function lastMonthKeys(endKey: string, count: number): string[] {
+  const end = monthKeyToDate(endKey);
+  const keys: string[] = [];
+  for (let offset = count - 1; offset >= 0; offset--) {
+    keys.push(getMonthKey(new Date(end.getFullYear(), end.getMonth() - offset, 1)));
+  }
+  return keys;
+}
+
+export function previousMonthKey(key: string): string {
+  return lastMonthKeys(key, 2)[0];
+}
+
+export function monthTotals(entries: Transaction[], key: string): MonthTotals {
+  const monthEntries = entriesOfMonth(entries, key);
+  const income = sumByType(monthEntries, 'income');
+  const expense = sumByType(monthEntries, 'expense');
+  return { key, label: formatMonthLabel(key), income, expense, balance: income - expense };
+}
+
+/** Totais dos últimos N meses até o mês selecionado; meses sem dados vêm zerados. */
+export function monthlyTrend(entries: Transaction[], endKey: string, count = 6): MonthTotals[] {
+  return lastMonthKeys(endKey, count).map((key) => monthTotals(entries, key));
+}
+
+function spentByCategory(entries: Transaction[]): Map<string, number> {
+  const spent = new Map<string, number>();
+  entries.forEach((entry) => {
+    if (entry.type !== 'expense') {
+      return;
+    }
+    const category = ESSENTIAL_CATEGORIES.includes(entry.category) ? entry.category : 'Outros';
+    spent.set(category, (spent.get(category) ?? 0) + entry.amount);
+  });
+  return spent;
+}
+
+/** Comparativo do mês selecionado com o mês anterior de calendário. */
+export function compareWithPreviousMonth(
+  entries: Transaction[],
+  selectedKey: string
+): MonthComparison {
+  const current = monthTotals(entries, selectedKey);
+  const previous = monthTotals(entries, previousMonthKey(selectedKey));
+
+  const currentSpent = spentByCategory(entriesOfMonth(entries, selectedKey));
+  const previousSpent = spentByCategory(entriesOfMonth(entries, previous.key));
+  let biggest: CategoryChange | null = null;
+  for (const category of ESSENTIAL_CATEGORIES) {
+    const change: CategoryChange = {
+      category,
+      current: currentSpent.get(category) ?? 0,
+      previous: previousSpent.get(category) ?? 0,
+      delta: (currentSpent.get(category) ?? 0) - (previousSpent.get(category) ?? 0),
+    };
+    if (change.delta !== 0 && (!biggest || Math.abs(change.delta) > Math.abs(biggest.delta))) {
+      biggest = change;
+    }
+  }
+
+  return {
+    current,
+    previous,
+    incomeDelta: current.income - previous.income,
+    expenseDelta: current.expense - previous.expense,
+    balanceDelta: current.balance - previous.balance,
+    savingsRate: current.income > 0 ? current.balance / current.income : null,
+    biggestCategoryChange: biggest,
+  };
+}
+
+/** Distribuição das despesas do mês por categoria, da maior para a menor. */
+export function categoryDistribution(monthEntries: Transaction[]): CategoryShare[] {
+  const total = sumByType(monthEntries, 'expense');
+  if (total <= 0) {
+    return [];
+  }
+  return [...spentByCategory(monthEntries).entries()]
+    .filter(([, spent]) => spent > 0)
+    .map(([category, spent]) => ({ category, spent, percent: (spent / total) * 100 }))
+    .sort((a, b) => b.spent - a.spent);
+}
