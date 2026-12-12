@@ -3,13 +3,18 @@ import {
   availableMonths,
   categoriesForType,
   categoryBudgets,
+  categoryDistribution,
+  compareWithPreviousMonth,
   daysLeftInMonth,
   entriesOfMonth,
   filterEntries,
   formatMonthLabel,
   getMonthKey,
   inputDateToStorage,
+  lastMonthKeys,
+  monthlyTrend,
   normalizeText,
+  previousMonthKey,
   sortEntries,
   storageDateToInput,
   sumByType,
@@ -162,5 +167,45 @@ describe('busca, filtros e ordenação do histórico', () => {
     expect(sortEntries(history, 'date-desc')[0].description).toContain('Cinema');
     expect(sortEntries(history, 'amount-desc')[0].amount).toBe(5000);
     expect(sortEntries(history, 'amount-asc')[0].amount).toBe(120);
+  });
+});
+
+describe('relatórios', () => {
+  it('monta a janela de 6 meses atravessando o ano', () => {
+    expect(lastMonthKeys('02/27', 6)).toEqual(['09/26', '10/26', '11/26', '12/26', '01/27', '02/27']);
+    expect(previousMonthKey('01/27')).toBe('12/26');
+  });
+
+  it('evolução traz meses sem dados zerados e totais certos', () => {
+    const trend = monthlyTrend(entries, '12/26', 6);
+    expect(trend).toHaveLength(6);
+    expect(trend[0]).toMatchObject({ key: '07/26', income: 0, expense: 0, balance: 0 });
+    expect(trend[4]).toMatchObject({ key: '11/26', income: 1000, expense: 1500, balance: -500 });
+    expect(trend[5]).toMatchObject({ key: '12/26', income: 5000, expense: 1200, balance: 3800 });
+  });
+
+  it('comparativo usa o mês selecionado contra o anterior de calendário', () => {
+    const comparison = compareWithPreviousMonth(entries, '12/26');
+    expect(comparison.previous.key).toBe('11/26');
+    expect(comparison.incomeDelta).toBe(4000);
+    expect(comparison.expenseDelta).toBe(-300);
+    expect(comparison.balanceDelta).toBe(4300);
+    expect(comparison.savingsRate).toBeCloseTo(0.76);
+    expect(comparison.biggestCategoryChange).toMatchObject({ category: 'Moradia', delta: -1500 });
+  });
+
+  it('sem receita no mês, taxa de poupança é nula', () => {
+    const comparison = compareWithPreviousMonth(entries, '11/26');
+    expect(comparison.savingsRate).toBeCloseTo(-0.5);
+    expect(compareWithPreviousMonth([], '12/26').savingsRate).toBeNull();
+    expect(compareWithPreviousMonth([], '12/26').biggestCategoryChange).toBeNull();
+  });
+
+  it('distribuição por categoria ordenada com percentual das despesas', () => {
+    const shares = categoryDistribution(entriesOfMonth(entries, '12/26'));
+    expect(shares.map((share) => share.category)).toEqual(['Alimentação', 'Lazer', 'Outros']);
+    expect(shares[0].spent).toBe(800);
+    expect(shares[0].percent).toBeCloseTo((800 / 1200) * 100);
+    expect(categoryDistribution([])).toEqual([]);
   });
 });

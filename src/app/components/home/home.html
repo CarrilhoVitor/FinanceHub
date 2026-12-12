@@ -172,6 +172,59 @@
     </div>
   </article>
 
+  <section class="reports-card card">
+    <div class="card-top">
+      <div>
+        <span class="eyebrow">Relatórios</span>
+        <h3>Evolução e comparativo</h3>
+      </div>
+      <div class="summary-total" *ngIf="monthComparison().savingsRate !== null">
+        <span>Taxa de poupança</span>
+        <strong>{{ monthComparison().savingsRate | percent:'1.0-0' }}</strong>
+      </div>
+    </div>
+
+    <div class="trend-chart" role="img" [attr.aria-label]="'Receitas e despesas dos últimos 6 meses até ' + selectedMonthLabel()">
+      <div class="trend-month" *ngFor="let month of reportTrend()" [class.selected]="month.selected">
+        <div class="trend-bars">
+          <span class="trend-bar income-bar" [style.height.%]="month.incomeHeight" [title]="'Receitas ' + month.label + ': ' + (month.income | currency:'BRL':'symbol':'1.0-0')"></span>
+          <span class="trend-bar expense-bar" [style.height.%]="month.expenseHeight" [title]="'Despesas ' + month.label + ': ' + (month.expense | currency:'BRL':'symbol':'1.0-0')"></span>
+        </div>
+        <small>{{ month.label }}</small>
+      </div>
+    </div>
+    <div class="chart-legend trend-legend">
+      <div class="legend-item"><span class="dot income-dot"></span><p>Receitas</p></div>
+      <div class="legend-item"><span class="dot expense-dot"></span><p>Despesas</p></div>
+    </div>
+
+    <div class="comparison" *ngIf="monthComparison() as comparison">
+      <p class="comparison-title">Comparado a {{ comparison.previous.label }}:</p>
+      <ul class="comparison-list">
+        <li>Receitas <strong [class.positive]="comparison.incomeDelta > 0" [class.negative]="comparison.incomeDelta < 0">{{ comparison.incomeDelta > 0 ? '+' : '' }}{{ comparison.incomeDelta | currency:'BRL':'symbol':'1.0-0' }}</strong></li>
+        <li>Despesas <strong [class.positive]="comparison.expenseDelta < 0" [class.negative]="comparison.expenseDelta > 0">{{ comparison.expenseDelta > 0 ? '+' : '' }}{{ comparison.expenseDelta | currency:'BRL':'symbol':'1.0-0' }}</strong></li>
+        <li>Saldo <strong [class.positive]="comparison.balanceDelta > 0" [class.negative]="comparison.balanceDelta < 0">{{ comparison.balanceDelta > 0 ? '+' : '' }}{{ comparison.balanceDelta | currency:'BRL':'symbol':'1.0-0' }}</strong></li>
+        <li *ngIf="comparison.biggestCategoryChange as change">
+          Maior variação: {{ change.category }}
+          <strong [class.positive]="change.delta < 0" [class.negative]="change.delta > 0">{{ change.delta > 0 ? '+' : '' }}{{ change.delta | currency:'BRL':'symbol':'1.0-0' }}</strong>
+        </li>
+      </ul>
+    </div>
+
+    <div class="category-shares" *ngIf="categoryShares().length">
+      <p class="comparison-title">Para onde foi o dinheiro em {{ selectedMonthLabel() }}:</p>
+      <div class="share-row" *ngFor="let share of categoryShares()">
+        <div class="share-head">
+          <span>{{ share.category }}</span>
+          <span><strong>{{ share.spent | currency:'BRL':'symbol':'1.0-0' }}</strong> · {{ share.percent | number:'1.0-0' }}%</span>
+        </div>
+        <div class="progress" role="progressbar" [attr.aria-valuenow]="share.percent" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="share.category + ': ' + (share.percent | number:'1.0-0') + '% das despesas'">
+          <div class="progress-fill share-fill" [style.width.%]="share.percent"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="recent-card card">
     <div class="card-top">
       <div>
