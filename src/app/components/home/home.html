@@ -74,11 +74,11 @@
       </div>
     </div>
 
-    <section class="transaction-card card">
+    <section class="transaction-card card" id="transaction-form">
       <div class="card-top">
         <div>
-          <span class="eyebrow">Nova movimentação</span>
-          <h3>Adicione receitas ou despesas</h3>
+          <span class="eyebrow">{{ editingId !== null ? 'Editar movimentação' : 'Nova movimentação' }}</span>
+          <h3>{{ editingId !== null ? 'Corrija os dados e salve' : 'Adicione receitas ou despesas' }}</h3>
         </div>
       </div>
 
@@ -86,8 +86,8 @@
         <div class="field-row">
           <label class="field-label">Tipo</label>
           <div class="type-toggle">
-            <button type="button" [class.active]="type === 'income'" (click)="type = 'income'">Receita</button>
-            <button type="button" [class.active]="type === 'expense'" (click)="type = 'expense'">Despesa</button>
+            <button type="button" [class.active]="type === 'income'" (click)="setType('income')">Receita</button>
+            <button type="button" [class.active]="type === 'expense'" (click)="setType('expense')">Despesa</button>
           </div>
         </div>
 
@@ -106,19 +106,20 @@
           <div class="field-group">
             <label for="category">Categoria</label>
             <select id="category" [(ngModel)]="category" name="category">
-              <option>Salário</option>
-              <option>Freelance</option>
-              <option>Alimentação</option>
-              <option>Transporte</option>
-              <option>Lazer</option>
-              <option>Saúde</option>
-              <option>Moradia</option>
-              <option>Educação</option>
+              <option *ngFor="let option of formCategories" [value]="option">{{ option }}</option>
             </select>
           </div>
         </div>
 
-        <button class="primary-button" type="submit">Salvar</button>
+        <div class="field-row">
+          <div class="field-group">
+            <label for="date">Data</label>
+            <input id="date" type="date" [(ngModel)]="date" name="date" required />
+          </div>
+        </div>
+
+        <button class="primary-button" type="submit">{{ editingId !== null ? 'Salvar alterações' : 'Salvar' }}</button>
+        <button class="ghost-button cancel-edit" type="button" *ngIf="editingId !== null" (click)="cancelEdit()">Cancelar edição</button>
       </form>
     </section>
   </div>
@@ -196,6 +197,7 @@
         </div>
         <div class="history-actions">
           <strong [class.income]="entry.type === 'income'" [class.expense]="entry.type === 'expense'">{{ entry.amount | currency:'BRL':'symbol':'1.0-0' }}</strong>
+          <button type="button" class="ghost-button" (click)="startEdit(entry)">Editar</button>
           <button type="button" class="ghost-button" (click)="removeTransaction(entry.id)">Remover</button>
         </div>
       </article>
@@ -205,6 +207,11 @@
       Mostrando {{ recentEntries().length }} de {{ recentTotal() }} movimentações deste mês.
     </p>
   </section>
+
+  <div class="undo-banner" role="status" *ngIf="lastDeleted() as deleted">
+    <span>Movimentação "{{ deleted.entry.description }}" removida.</span>
+    <button type="button" class="ghost-button" (click)="undoDelete()">Desfazer</button>
+  </div>
 
   <section class="backup-card card">
     <div class="card-top">

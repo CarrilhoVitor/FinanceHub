@@ -129,3 +129,41 @@ export function categoryBudgets(
     };
   });
 }
+
+export const INCOME_CATEGORIES = ['Salário', 'Freelance', 'Outros'];
+
+/** Categorias válidas para cada tipo de movimentação. */
+export function categoriesForType(type: TransactionType): string[] {
+  return type === 'income' ? INCOME_CATEGORIES : ESSENTIAL_CATEGORIES;
+}
+
+/** Data de hoje no formato do input date (aaaa-mm-dd), no fuso local. */
+export function todayInputDate(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** Converte aaaa-mm-dd (input date) para dd/mm/aa (formato salvo). Null se inválida. */
+export function inputDateToStorage(value: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const [, year, month, day] = match;
+  const date = new Date(Number(year), Number(month) - 1, Number(day));
+  if (
+    date.getFullYear() !== Number(year) ||
+    date.getMonth() !== Number(month) - 1 ||
+    date.getDate() !== Number(day)
+  ) {
+    return null;
+  }
+  return `${day}/${month}/${year.slice(-2)}`;
+}
+
+/** Converte dd/mm/aa (formato salvo) para aaaa-mm-dd (input date). */
+export function storageDateToInput(value: string): string {
+  const [day, month, year] = value.split('/');
+  return `20${year}-${month}-${day}`;
+}

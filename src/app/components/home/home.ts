@@ -18,13 +18,17 @@ import {
   CategoryBudget,
   ESSENTIAL_CATEGORIES,
   availableMonths,
+  categoriesForType,
   categoryBudgets,
   daysLeftInMonth,
   entriesOfMonth,
   entryMonth,
   formatMonthLabel,
   getMonthKey,
+  inputDateToStorage,
+  storageDateToInput,
   sumByType,
+  todayInputDate,
 } from '../../finance/finance-logic';
 
 export type { Transaction, TransactionType } from '../../finance/finance-data';
@@ -98,6 +102,14 @@ export class Home {
   protected amount: number | null = null;
   protected category = 'Salário';
   protected type: TransactionType = 'income';
+  protected date = todayInputDate();
+  protected editingId: number | null = null;
+  protected readonly lastDeleted = signal<{ entry: Transaction; index: number } | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected get formCategories(): string[] {
+    return categoriesForType(this.type);
+  }
 
   private readonly initial = loadInitialData();
   protected readonly entries = signal<Transaction[]>(this.initial.entries);
@@ -196,34 +208,113 @@ export class Home {
     });
   }
 
+  protected setType(type: TransactionType) {
+    this.type = type;
+    if (!categoriesForType(type).includes(this.category)) {
+      this.category = categoriesForType(type)[0];
+    }
+  }
+
   protected addTransaction() {
-    if (!this.description.trim() || !this.amount || this.amount <= 0) {
+    const storageDate = inputDateToStorage(this.date);
+    if (!this.description.trim() || !this.amount || this.amount <= 0 || !storageDate) {
+      return;
+    }
+    if (!categoriesForType(this.type).includes(this.category)) {
       return;
     }
 
-    const transaction: Transaction = {
-      id: Date.now(),
-      type: this.type,
-      description: this.description.trim(),
-      category: this.category,
-      amount: this.amount,
-      date: new Date().toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: '2-digit',
-      }),
-    };
+    if (this.editingId !== null) {
+      const editingId = this.editingId;
+      this.entries.update((current) =>
+        current.map((entry) =>
+          entry.id === editingId
+            ? {
+                ...entry,
+                type: this.type,
+                description: this.description.trim(),
+                category: this.category,
+                amount: this.amount as number,
+                date: storageDate,
+              }
+            : entry
+        )
+      );
+    } else {
+      const transaction: Transaction = {
+        id: Date.now(),
+        type: this.type,
+        description: this.description.trim(),
+        category: this.category,
+        amount: this.amount,
+        date: storageDate,
+      };
+      this.entries.update((current) => [transaction, ...current]);
+    }
 
-    this.entries.update((current) => [transaction, ...current]);
-    this.selectedMonth.set(getMonthKey(new Date()));
+    this.selectedMonth.set(entryMonth({ date: storageDate } as Transaction));
+    this.resetForm();
+  }
+
+  protected startEdit(entry: Transaction) {
+    this.editingId = entry.id;
+    this.description = entry.description;
+    this.amount = entry.amount;
+    this.type = entry.type;
+    this.category = categoriesForType(entry.type).includes(entry.category)
+      ? entry.category
+      : 'Outros';
+    this.date = storageDateToInput(entry.date);
+    document
+      .getElementById('transaction-form')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  protected cancelEdit() {
+    this.resetForm();
+  }
+
+  private resetForm() {
+    this.editingId = null;
     this.description = '';
     this.amount = null;
     this.category = 'Salário';
     this.type = 'income';
+    this.date = todayInputDate();
   }
 
   protected removeTransaction(id: number) {
-    this.entries.update((current) => current.filter((entry) => entry.id !== id));
+    const index = this.entries().findIndex((entry) => entry.id === id);
+    if (index < 0) {
+      return;
+    }
+    const entry = this.entries()[index];
+    this.entries.update((current) => current.filter((item) => item.id !== id));
+    if (this.editingId === id) {
+      this.resetForm();
+    }
+    this.lastDeleted.set({ entry, index });
+    if (this.undoTimer) {
+      clearTimeout(this.undoTimer);
+    }
+    this.undoTimer = setTimeout(() => this.lastDeleted.set(null), 8000);
+  }
+
+  protected undoDelete() {
+    const deleted = this.lastDeleted();
+    if (!deleted) {
+      return;
+    }
+    this.entries.update((current) => {
+      const next = [...current];
+      next.splice(Math.min(deleted.index, next.length), 0, deleted.entry);
+      return next;
+    });
+    this.lastDeleted.set(null);
+    if (this.undoTimer) {
+      clearTimeout(this.undoTimer);
+      this.undoTimer = null;
+    }
   }
 
   protected goToPreviousMonth() {
