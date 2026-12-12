@@ -6,10 +6,10 @@
 .about-card {
   width: 100%;
   max-width: 900px;
-  padding: 36px;
-  border-radius: 32px;
-  background: rgba(52, 52, 92, 0.95);
-  border: 1px solid rgba(99, 102, 241, 0.18);
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   box-shadow: 0 28px 70px -45px rgba(0, 0, 0, 0.55);
   animation: fadeInUp 0.72s ease both;
 }
@@ -17,12 +17,13 @@
 .about-card h2 {
   margin-top: 16px;
   margin-bottom: 20px;
-  font-size: clamp(2rem, 2.2vw, 2.4rem);
-  color: #f5f7ff;
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  line-height: 1.2;
+  color: var(--text);
 }
 
 .about-card p {
-  color: rgba(247, 248, 251, 0.8);
+  color: var(--muted);
   line-height: 1.85;
 }
 
@@ -32,13 +33,13 @@
 
 .about-section h3 {
   margin-bottom: 14px;
-  color: #d8d8ff;
+  color: var(--accent-text);
 }
 
 .about-section ul {
   margin: 0;
   padding-left: 20px;
-  color: rgba(247, 248, 251, 0.82);
+  color: var(--muted);
 }
 
 .about-section li {
@@ -48,4 +49,10 @@
 
 .about-section li::marker {
   color: #8f8cff;
+}
+
+@media (min-width: 640px) {
+  .about-card {
+    padding: 36px;
+  }
 }
