@@ -30,6 +30,9 @@ import {
   formatMonthLabel,
   getMonthKey,
   inputDateToStorage,
+  buildSeries,
+  futureSeriesEntries,
+  isFutureEntry,
   monthlyTrend,
   sortEntries,
   storageDateToInput,
@@ -110,7 +113,11 @@ export class Home {
   protected type: TransactionType = 'income';
   protected date = todayInputDate();
   protected editingId: number | null = null;
-  protected readonly lastDeleted = signal<{ entry: Transaction; index: number } | null>(null);
+  protected repetition: 'none' | 'recurring' | 'installment' = 'none';
+  protected repeatCount = 12;
+  protected editScope: 'one' | 'series' = 'one';
+  protected readonly lastDeleted = signal<{ entries: Transaction[]; index: number } | null>(null);
+  protected readonly pendingSeriesDelete = signal<Transaction | null>(null);
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly searchQuery = signal('');
@@ -299,20 +306,53 @@ export class Home {
 
     if (this.editingId !== null) {
       const editingId = this.editingId;
+      const editing = this.entries().find((entry) => entry.id === editingId);
+      const applyToSeries =
+        this.editScope === 'series' && editing?.seriesId !== undefined;
       this.entries.update((current) =>
-        current.map((entry) =>
-          entry.id === editingId
-            ? {
-                ...entry,
-                type: this.type,
-                description: this.description.trim(),
-                category: this.category,
-                amount: this.amount as number,
-                date: storageDate,
-              }
-            : entry
-        )
+        current.map((entry) => {
+          if (entry.id === editingId) {
+            return {
+              ...entry,
+              type: this.type,
+              description: this.description.trim(),
+              category: this.category,
+              amount: this.amount as number,
+              date: storageDate,
+            };
+          }
+          if (applyToSeries && entry.seriesId === editing?.seriesId) {
+            // Na série toda mudam descrição, categoria, tipo e valor;
+            // a data de cada ocorrência é mantida.
+            return {
+              ...entry,
+              type: this.type,
+              description:
+                entry.seriesKind === 'installment' && entry.installmentTotal
+                  ? `${this.description.trim().replace(/ \(\d+\/\d+\)$/, '')} (${entry.installmentCurrent}/${entry.installmentTotal})`
+                  : this.description.trim(),
+              category: this.category,
+              amount: this.amount as number,
+            };
+          }
+          return entry;
+        })
       );
+    } else if (this.repetition !== 'none') {
+      const count = Math.min(60, Math.max(2, Math.round(this.repeatCount) || 2));
+      const series = buildSeries(
+        {
+          type: this.type,
+          description: this.description.trim(),
+          category: this.category,
+          amount: this.amount,
+          date: storageDate,
+        },
+        this.repetition,
+        count,
+        Date.now()
+      );
+      this.entries.update((current) => [...series, ...current]);
     } else {
       const transaction: Transaction = {
         id: Date.now(),
@@ -329,8 +369,32 @@ export class Home {
     this.resetForm();
   }
 
+  protected get editingSeries(): boolean {
+    if (this.editingId === null) {
+      return false;
+    }
+    return this.entries().some(
+      (entry) => entry.id === this.editingId && entry.seriesId !== undefined
+    );
+  }
+
+  protected isPlanned(entry: Transaction): boolean {
+    return isFutureEntry(entry, inputDateToStorage(todayInputDate()) ?? '');
+  }
+
+  protected seriesLabel(entry: Transaction): string | null {
+    if (entry.seriesKind === 'installment' && entry.installmentTotal) {
+      return `Parcela ${entry.installmentCurrent}/${entry.installmentTotal}`;
+    }
+    if (entry.seriesKind === 'recurring') {
+      return 'Recorrente';
+    }
+    return null;
+  }
+
   protected startEdit(entry: Transaction) {
     this.editingId = entry.id;
+    this.editScope = 'one';
     this.description = entry.description;
     this.amount = entry.amount;
     this.type = entry.type;
@@ -349,6 +413,9 @@ export class Home {
 
   private resetForm() {
     this.editingId = null;
+    this.repetition = 'none';
+    this.repeatCount = 12;
+    this.editScope = 'one';
     this.description = '';
     this.amount = null;
     this.category = 'Salário';
@@ -357,16 +424,48 @@ export class Home {
   }
 
   protected removeTransaction(id: number) {
-    const index = this.entries().findIndex((entry) => entry.id === id);
-    if (index < 0) {
+    const entry = this.entries().find((item) => item.id === id);
+    if (!entry) {
       return;
     }
-    const entry = this.entries()[index];
-    this.entries.update((current) => current.filter((item) => item.id !== id));
-    if (this.editingId === id) {
+    if (entry.seriesId !== undefined) {
+      // Série: pergunta o escopo antes de remover.
+      this.pendingSeriesDelete.set(entry);
+      return;
+    }
+    this.deleteEntries([entry]);
+  }
+
+  protected confirmSeriesDelete(scope: 'one' | 'future') {
+    const entry = this.pendingSeriesDelete();
+    this.pendingSeriesDelete.set(null);
+    if (!entry) {
+      return;
+    }
+    if (scope === 'one') {
+      this.deleteEntries([entry]);
+      return;
+    }
+    const today = inputDateToStorage(todayInputDate()) ?? '';
+    const future = futureSeriesEntries(this.entries(), entry, today);
+    // Excluir a série remove só as ocorrências futuras; as já
+    // realizadas ficam. Se esta também é futura, ela sai junto.
+    const toDelete = future.length ? future : [entry];
+    this.deleteEntries(toDelete);
+  }
+
+  protected cancelSeriesDelete() {
+    this.pendingSeriesDelete.set(null);
+  }
+
+  private deleteEntries(toDelete: Transaction[]) {
+    const ids = new Set(toDelete.map((entry) => entry.id));
+    const index = this.entries().findIndex((entry) => ids.has(entry.id));
+    this.entries.update((current) => current.filter((item) => !ids.has(item.id)));
+    if (this.editingId !== null && ids.has(this.editingId)) {
       this.resetForm();
     }
-    this.lastDeleted.set({ entry, index });
+    this.lastDeleted.set({ entries: toDelete, index: Math.max(index, 0) });
     if (this.undoTimer) {
       clearTimeout(this.undoTimer);
     }
@@ -380,7 +479,7 @@ export class Home {
     }
     this.entries.update((current) => {
       const next = [...current];
-      next.splice(Math.min(deleted.index, next.length), 0, deleted.entry);
+      next.splice(Math.min(deleted.index, next.length), 0, ...deleted.entries);
       return next;
     });
     this.lastDeleted.set(null);

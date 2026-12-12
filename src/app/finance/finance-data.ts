@@ -8,6 +8,12 @@ export interface Transaction {
   amount: number;
   /** Data no formato dd/mm/aa, como já era salvo nas versões anteriores. */
   date: string;
+  /** Agrupa ocorrências de uma recorrência ou de um parcelamento. */
+  seriesId?: number;
+  seriesKind?: 'recurring' | 'installment';
+  /** Posição da parcela na série (1-based) e total de parcelas. */
+  installmentCurrent?: number;
+  installmentTotal?: number;
 }
 
 export const TRANSACTIONS_KEY = 'financehub-transactions';
@@ -67,7 +73,7 @@ export function validateTransaction(value: unknown): Transaction | null {
   if (typeof date !== 'string' || !isValidDate(date)) {
     return null;
   }
-  return {
+  const transaction: Transaction = {
     id,
     type,
     description: description.trim(),
@@ -75,6 +81,27 @@ export function validateTransaction(value: unknown): Transaction | null {
     amount,
     date,
   };
+  // Campos de série são opcionais: só entram se estiverem bem formados,
+  // para dados antigos (sem série) continuarem carregando normalmente.
+  const { seriesId, seriesKind, installmentCurrent, installmentTotal } = item;
+  if (typeof seriesId === 'number' && Number.isFinite(seriesId)) {
+    transaction.seriesId = seriesId;
+  }
+  if (seriesKind === 'recurring' || seriesKind === 'installment') {
+    transaction.seriesKind = seriesKind;
+  }
+  if (
+    typeof installmentCurrent === 'number' &&
+    typeof installmentTotal === 'number' &&
+    Number.isInteger(installmentCurrent) &&
+    Number.isInteger(installmentTotal) &&
+    installmentCurrent >= 1 &&
+    installmentTotal >= installmentCurrent
+  ) {
+    transaction.installmentCurrent = installmentCurrent;
+    transaction.installmentTotal = installmentTotal;
+  }
+  return transaction;
 }
 
 function isValidDate(date: string): boolean {

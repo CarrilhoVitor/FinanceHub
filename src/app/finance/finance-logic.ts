@@ -349,3 +349,102 @@ export function categoryDistribution(monthEntries: Transaction[]): CategoryShare
     .map(([category, spent]) => ({ category, spent, percent: (spent / total) * 100 }))
     .sort((a, b) => b.spent - a.spent);
 }
+
+/* ------------------------------------------------------------------ */
+/* Recorrentes e parcelas                                              */
+/* ------------------------------------------------------------------ */
+
+export type SeriesKind = 'recurring' | 'installment';
+
+/** Soma meses a uma data dd/mm/aa, prendendo o dia ao fim do mês (31/01 -> 28/02). */
+export function addMonthsToStorageDate(date: string, months: number): string {
+  const [day, month, year] = date.split('/').map(Number);
+  const target = new Date(2000 + year, month - 1 + months, 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  const dd = String(Math.min(day, lastDay)).padStart(2, '0');
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const yy = String(target.getFullYear() % 100).padStart(2, '0');
+  return `${dd}/${mm}/${yy}`;
+}
+
+/**
+ * Divide um total em parcelas de centavos exatos: as primeiras são iguais
+ * e a diferença de arredondamento fica na última.
+ */
+export function splitInstallments(totalAmount: number, count: number): number[] {
+  const totalCents = Math.round(totalAmount * 100);
+  const baseCents = Math.floor(totalCents / count);
+  const amounts = Array.from({ length: count }, () => baseCents / 100);
+  amounts[count - 1] = (totalCents - baseCents * (count - 1)) / 100;
+  return amounts;
+}
+
+export interface SeriesBase {
+  type: TransactionType;
+  description: string;
+  category: string;
+  /** Recorrente: valor de cada mês. Parcelado: valor total da compra. */
+  amount: number;
+  /** Data da primeira ocorrência, dd/mm/aa. */
+  date: string;
+}
+
+/**
+ * Gera as ocorrências de uma série mensal a partir da primeira data.
+ * Recorrente repete o mesmo valor; parcelado divide o total e numera
+ * a descrição (1/12, 2/12, ...).
+ */
+export function buildSeries(
+  base: SeriesBase,
+  kind: SeriesKind,
+  count: number,
+  seriesId: number
+): Transaction[] {
+  const amounts =
+    kind === 'installment' ? splitInstallments(base.amount, count) : Array(count).fill(base.amount);
+  return amounts.map((amount, index) => ({
+    id: seriesId + index,
+    type: base.type,
+    description:
+      kind === 'installment' ? `${base.description} (${index + 1}/${count})` : base.description,
+    category: base.category,
+    amount,
+    date: addMonthsToStorageDate(base.date, index),
+    seriesId,
+    seriesKind: kind,
+    ...(kind === 'installment'
+      ? { installmentCurrent: index + 1, installmentTotal: count }
+      : {}),
+  }));
+}
+
+/** Compara datas dd/mm/aa: positivo se a > b. */
+export function compareStorageDates(a: string, b: string): number {
+  const toKey = (date: string) => {
+    const [day, month, year] = date.split('/').map(Number);
+    return year * 10000 + month * 100 + day;
+  };
+  return toKey(a) - toKey(b);
+}
+
+/** Ocorrência futura (prevista) em relação a hoje, no formato dd/mm/aa. */
+export function isFutureEntry(entry: Transaction, todayStorage: string): boolean {
+  return compareStorageDates(entry.date, todayStorage) > 0;
+}
+
+/**
+ * Ocorrências futuras da série de uma movimentação — são as que a
+ * exclusão da série remove, preservando as já realizadas.
+ */
+export function futureSeriesEntries(
+  entries: Transaction[],
+  entry: Transaction,
+  todayStorage: string
+): Transaction[] {
+  if (entry.seriesId === undefined) {
+    return [];
+  }
+  return entries.filter(
+    (item) => item.seriesId === entry.seriesId && isFutureEntry(item, todayStorage)
+  );
+}
