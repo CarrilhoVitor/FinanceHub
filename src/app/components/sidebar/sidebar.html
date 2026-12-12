@@ -1,15 +1,21 @@
-<nav class="sidebar">
+<nav class="sidebar" aria-label="Navegação principal">
   <div class="brand">
     <span class="brand-mark" routerLink="/"><img src="pagamento-em-dinheiro.png" alt="FinanceHub" /></span>
-    <div>
+    <div class="brand-text">
       <h1>FinanceHub</h1>
       <p>Organizador financeiro</p>
     </div>
   </div>
 
   <ul class="menu">
-    <li><a routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><span class="icon">📊</span>Dashboard</a></li>
-    <li><a routerLink="/about" routerLinkActive="active"><span class="icon">ℹ️</span>Sobre</a></li>
-    <li><a routerLink="/contact" routerLinkActive="active"><span class="icon">📞</span>Contato</a></li>
+    <li><a routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><span class="icon" aria-hidden="true">📊</span>Dashboard</a></li>
+    <li><a routerLink="/about" routerLinkActive="active"><span class="icon" aria-hidden="true">ℹ️</span>Sobre</a></li>
+    <li><a routerLink="/contact" routerLinkActive="active"><span class="icon" aria-hidden="true">📞</span>Contato</a></li>
   </ul>
+</nav>
+
+<nav class="bottom-nav" aria-label="Navegação principal">
+  <a routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><span class="icon" aria-hidden="true">📊</span><span>Dashboard</span></a>
+  <a routerLink="/about" routerLinkActive="active"><span class="icon" aria-hidden="true">ℹ️</span><span>Sobre</span></a>
+  <a routerLink="/contact" routerLinkActive="active"><span class="icon" aria-hidden="true">📞</span><span>Contato</span></a>
 </nav>
