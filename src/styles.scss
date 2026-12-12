@@ -241,3 +241,50 @@ select {
   background: rgba(255, 138, 102, 0.16);
   color: var(--expense);
 }
+
+/* Importação de extrato CSV (issue #8) */
+.import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.import-row.duplicate {
+  opacity: 0.55;
+}
+.import-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+}
+.import-check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.import-check strong,
+.import-check small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.import-check small {
+  color: var(--muted);
+}
+.import-row select {
+  max-width: 8.5rem;
+}
