@@ -1,37 +1,90 @@
 import { Component, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import {
+  BUDGETS_KEY,
+  LAST_BACKUP_KEY,
+  TRANSACTIONS_KEY,
+  Transaction,
+  TransactionType,
+  createBackup,
+  parseBackup,
+  parseBudgets,
+  parseTransactions,
+  quarantine,
+  shouldRemindBackup,
+} from '../../finance/finance-data';
+import {
+  CategoryBudget,
+  ESSENTIAL_CATEGORIES,
+  availableMonths,
+  categoryBudgets,
+  daysLeftInMonth,
+  entriesOfMonth,
+  entryMonth,
+  formatMonthLabel,
+  getMonthKey,
+  sumByType,
+} from '../../finance/finance-logic';
 
-export type TransactionType = 'income' | 'expense';
+export type { Transaction, TransactionType } from '../../finance/finance-data';
+export type { CategoryBudget } from '../../finance/finance-logic';
 
-export interface Transaction {
-  id: number;
-  type: TransactionType;
-  description: string;
-  category: string;
-  amount: number;
-  date: string;
-}
-
-export interface CategoryBudget {
-  category: string;
-  spent: number;
-  limit: number | null;
-  percent: number;
-  remaining: number | null;
-  over: boolean;
-  remainingText: string;
-}
-
-const STORAGE_KEY = 'financehub-transactions';
-const BUDGETS_KEY = 'financehub-budgets';
 const RECENT_LIMIT = 8;
 
-const brl = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-  maximumFractionDigits: 0,
-});
+interface InitialData {
+  entries: Transaction[];
+  budgets: Record<string, number>;
+  lastBackupAt: string | null;
+  warning: string | null;
+}
+
+function browserStorage(): Storage | null {
+  if (typeof window === 'undefined' || !('localStorage' in window)) {
+    return null;
+  }
+  return window.localStorage;
+}
+
+/**
+ * Carrega os dados salvos validando o formato. Conteúdo corrompido ou itens
+ * inválidos são preservados em quarentena antes de qualquer sobrescrita.
+ */
+function loadInitialData(): InitialData {
+  const storage = browserStorage();
+  if (!storage) {
+    return { entries: [], budgets: {}, lastBackupAt: null, warning: null };
+  }
+
+  const rawTransactions = storage.getItem(TRANSACTIONS_KEY);
+  const transactions = parseTransactions(rawTransactions);
+  if (rawTransactions && (transactions.corrupted || transactions.dropped > 0)) {
+    quarantine(storage, TRANSACTIONS_KEY, rawTransactions);
+  }
+
+  const rawBudgets = storage.getItem(BUDGETS_KEY);
+  const budgets = parseBudgets(rawBudgets);
+  if (rawBudgets && (budgets.corrupted || budgets.dropped > 0)) {
+    quarantine(storage, BUDGETS_KEY, rawBudgets);
+  }
+
+  const warnings: string[] = [];
+  if (transactions.corrupted) {
+    warnings.push('Os dados salvos estavam corrompidos e foram preservados numa cópia de segurança no navegador.');
+  } else if (transactions.dropped > 0) {
+    warnings.push(`${transactions.dropped} movimentação(ões) em formato inválido foram ignoradas e preservadas numa cópia de segurança.`);
+  }
+  if (budgets.corrupted || budgets.dropped > 0) {
+    warnings.push('Alguns limites de orçamento salvos estavam inválidos e foram ignorados.');
+  }
+
+  return {
+    entries: transactions.entries,
+    budgets: budgets.budgets,
+    lastBackupAt: storage.getItem(LAST_BACKUP_KEY),
+    warning: warnings.length ? warnings.join(' ') : null,
+  };
+}
 
 @Component({
   selector: 'app-home',
@@ -46,30 +99,37 @@ export class Home {
   protected category = 'Salário';
   protected type: TransactionType = 'income';
 
-  protected readonly entries = signal<Transaction[]>(this.loadEntries());
-  protected readonly budgets = signal<Record<string, number>>(this.loadBudgets());
-  protected readonly totalIncome = computed(() =>
-    this.entries()
-      .filter((entry) => entry.type === 'income')
-      .reduce((sum, entry) => sum + entry.amount, 0)
-  );
-  protected readonly totalExpense = computed(() =>
-    this.entries()
-      .filter((entry) => entry.type === 'expense')
-      .reduce((sum, entry) => sum + entry.amount, 0)
-  );
-  protected readonly balance = computed(() => this.totalIncome() - this.totalExpense());
-  protected selectedMonth = signal(this.getMonthKey(new Date()));
+  private readonly initial = loadInitialData();
+  protected readonly entries = signal<Transaction[]>(this.initial.entries);
+  protected readonly budgets = signal<Record<string, number>>(this.initial.budgets);
+  protected readonly lastBackupAt = signal<string | null>(this.initial.lastBackupAt);
+  protected readonly dataWarning = signal<string | null>(this.initial.warning);
+  protected readonly backupMessage = signal<string | null>(null);
 
-  /** Meses com dados, do mais antigo ao atual, sempre incluindo o mês atual. */
-  protected readonly availableMonths = computed(() => {
-    const keys = new Set<string>([this.getMonthKey(new Date())]);
-    this.entries().forEach((entry) => keys.add(this.entryMonth(entry)));
-    return [...keys].sort((a, b) => this.monthKeyToDate(a).getTime() - this.monthKeyToDate(b).getTime());
+  protected readonly backupReminder = computed(() =>
+    shouldRemindBackup(this.entries().length, this.lastBackupAt())
+  );
+
+  protected readonly lastBackupLabel = computed(() => {
+    const last = this.lastBackupAt();
+    if (!last) {
+      return 'Nenhum backup feito ainda.';
+    }
+    const date = new Date(last);
+    return Number.isFinite(date.getTime())
+      ? `Último backup em ${date.toLocaleDateString('pt-BR')}.`
+      : 'Nenhum backup feito ainda.';
   });
 
+  protected readonly totalIncome = computed(() => sumByType(this.entries(), 'income'));
+  protected readonly totalExpense = computed(() => sumByType(this.entries(), 'expense'));
+  protected readonly balance = computed(() => this.totalIncome() - this.totalExpense());
+  protected selectedMonth = signal(getMonthKey(new Date()));
+
+  protected readonly availableMonths = computed(() => availableMonths(this.entries()));
+
   protected readonly selectedMonthLabel = computed(() =>
-    this.formatMonthLabel(this.selectedMonth())
+    formatMonthLabel(this.selectedMonth())
   );
 
   protected readonly canGoPreviousMonth = computed(() => {
@@ -84,19 +144,15 @@ export class Home {
   });
 
   protected readonly filteredEntriesByMonth = computed(() =>
-    this.entries().filter((entry) => this.entryMonth(entry) === this.selectedMonth())
+    entriesOfMonth(this.entries(), this.selectedMonth())
   );
 
   protected readonly monthIncome = computed(() =>
-    this.filteredEntriesByMonth()
-      .filter((entry) => entry.type === 'income')
-      .reduce((sum, entry) => sum + entry.amount, 0)
+    sumByType(this.filteredEntriesByMonth(), 'income')
   );
 
   protected readonly monthExpense = computed(() =>
-    this.filteredEntriesByMonth()
-      .filter((entry) => entry.type === 'expense')
-      .reduce((sum, entry) => sum + entry.amount, 0)
+    sumByType(this.filteredEntriesByMonth(), 'expense')
   );
 
   protected readonly monthBalance = computed(() => this.monthIncome() - this.monthExpense());
@@ -114,59 +170,15 @@ export class Home {
     return `conic-gradient(#79d5ae 0 ${incomePercent}%, #ff8a66 ${incomePercent}% 100%)`;
   });
 
-  protected readonly essentialCategories = [
-    'Moradia',
-    'Alimentação',
-    'Transporte',
-    'Saúde',
-    'Educação',
-    'Lazer',
-    'Outros',
-  ];
+  protected readonly essentialCategories = ESSENTIAL_CATEGORIES;
 
-  /** Dias que faltam para o mês selecionado acabar (0 se já acabou). */
-  protected readonly daysLeftInMonth = computed(() => {
-    const now = new Date();
-    if (this.selectedMonth() !== this.getMonthKey(now)) {
-      return 0;
-    }
-    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    return daysInMonth - now.getDate() + 1;
-  });
+  protected readonly daysLeftInMonth = computed(() =>
+    daysLeftInMonth(this.selectedMonth())
+  );
 
-  /** Gasto do mês selecionado por categoria, com limite e progresso do orçamento. */
-  protected readonly monthCategoryBudgets = computed<CategoryBudget[]>(() => {
-    const spentByCategory = new Map<string, number>(
-      this.essentialCategories.map((category) => [category, 0])
-    );
-
-    this.filteredEntriesByMonth().forEach((entry) => {
-      if (entry.type !== 'expense') {
-        return;
-      }
-      const categoryKey = this.essentialCategories.includes(entry.category)
-        ? entry.category
-        : 'Outros';
-      spentByCategory.set(categoryKey, (spentByCategory.get(categoryKey) ?? 0) + entry.amount);
-    });
-
-    const daysLeft = this.daysLeftInMonth();
-    return this.essentialCategories.map((category) => {
-      const spent = spentByCategory.get(category) ?? 0;
-      const limit = this.budgets()[category] ?? null;
-      const remaining = limit === null ? null : limit - spent;
-      const over = limit !== null && spent > limit;
-      return {
-        category,
-        spent,
-        limit,
-        percent: limit === null || limit <= 0 ? 0 : Math.min((spent / limit) * 100, 100),
-        remaining,
-        over,
-        remainingText: this.buildRemainingText(limit, remaining, over, daysLeft),
-      };
-    });
-  });
+  protected readonly monthCategoryBudgets = computed<CategoryBudget[]>(() =>
+    categoryBudgets(this.filteredEntriesByMonth(), this.budgets(), this.daysLeftInMonth())
+  );
 
   /** Movimentações do mês selecionado, as mais recentes primeiro. */
   protected readonly recentEntries = computed(() =>
@@ -177,16 +189,10 @@ export class Home {
 
   constructor() {
     effect(() => {
-      if (typeof window === 'undefined' || !('localStorage' in window)) {
-        return;
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.entries()));
+      browserStorage()?.setItem(TRANSACTIONS_KEY, JSON.stringify(this.entries()));
     });
     effect(() => {
-      if (typeof window === 'undefined' || !('localStorage' in window)) {
-        return;
-      }
-      localStorage.setItem(BUDGETS_KEY, JSON.stringify(this.budgets()));
+      browserStorage()?.setItem(BUDGETS_KEY, JSON.stringify(this.budgets()));
     });
   }
 
@@ -209,7 +215,7 @@ export class Home {
     };
 
     this.entries.update((current) => [transaction, ...current]);
-    this.selectedMonth.set(this.getMonthKey(new Date()));
+    this.selectedMonth.set(getMonthKey(new Date()));
     this.description = '';
     this.amount = null;
     this.category = 'Salário';
@@ -250,7 +256,7 @@ export class Home {
   }
 
   protected deleteMonthEntries() {
-    const monthLabel = this.formatMonthLabel(this.selectedMonth());
+    const monthLabel = formatMonthLabel(this.selectedMonth());
     const confirmed = typeof window !== 'undefined'
       ? window.confirm(`Tem certeza que deseja deletar todas as operações de ${monthLabel}? Esta ação não pode ser desfeita.`)
       : false;
@@ -260,84 +266,57 @@ export class Home {
     }
 
     this.entries.update((current) =>
-      current.filter((entry) => this.entryMonth(entry) !== this.selectedMonth())
+      current.filter((entry) => entryMonth(entry) !== this.selectedMonth())
     );
     // Se o mês apagado não tem mais dados, volta para o mês atual.
     if (!this.availableMonths().includes(this.selectedMonth())) {
-      this.selectedMonth.set(this.getMonthKey(new Date()));
+      this.selectedMonth.set(getMonthKey(new Date()));
     }
   }
 
-  private buildRemainingText(
-    limit: number | null,
-    remaining: number | null,
-    over: boolean,
-    daysLeft: number
-  ): string {
-    if (limit === null || remaining === null) {
-      return 'Sem limite definido para esta categoria.';
+  /** Baixa um arquivo .json com todas as movimentações e orçamentos. */
+  protected exportBackup() {
+    const backup = createBackup(this.entries(), this.budgets());
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `financehub-backup-${backup.exportedAt.slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    this.lastBackupAt.set(backup.exportedAt);
+    browserStorage()?.setItem(LAST_BACKUP_KEY, backup.exportedAt);
+    this.backupMessage.set('Backup exportado. Guarde o arquivo num lugar seguro.');
+  }
+
+  /** Importa um backup validando o arquivo inteiro antes de substituir os dados. */
+  protected async importBackup(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
     }
-    if (over) {
-      return `Estourou ${brl.format(Math.abs(remaining))} do limite.`;
-    }
-    if (daysLeft > 0) {
-      const perDay = remaining / daysLeft;
-      return `Restam ${brl.format(remaining)} — ${brl.format(perDay)}/dia até o fim do mês.`;
-    }
-    return `Restam ${brl.format(remaining)}.`;
-  }
 
-  private getMonthKey(date: Date): string {
-    return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getFullYear()).slice(-2)}`;
-  }
-
-  private monthKeyToDate(key: string): Date {
-    const [month, year] = key.split('/');
-    return new Date(2000 + Number(year), Number(month) - 1, 1);
-  }
-
-  private formatMonthLabel(key: string): string {
-    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-    const [month, year] = key.split('/');
-    return `${months[Number(month) - 1]}/${year}`;
-  }
-
-  private entryMonth(entry: Transaction): string {
-    const [day, month, year] = entry.date.split('/');
-    return `${month}/${year}`;
-  }
-
-  private loadEntries(): Transaction[] {
     try {
-      if (typeof window === 'undefined' || !('localStorage' in window)) {
-        return [];
+      const restored = parseBackup(await file.text());
+      const confirmed = window.confirm(
+        `Importar ${restored.transactions.length} movimentação(ões) e ${Object.keys(restored.budgets).length} limite(s) de orçamento? ` +
+        'Isso substitui os dados atuais deste navegador.'
+      );
+      if (!confirmed) {
+        return;
       }
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? (JSON.parse(saved) as Transaction[]) : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private loadBudgets(): Record<string, number> {
-    try {
-      if (typeof window === 'undefined' || !('localStorage' in window)) {
-        return {};
-      }
-      const saved = localStorage.getItem(BUDGETS_KEY);
-      if (!saved) {
-        return {};
-      }
-      const parsed = JSON.parse(saved) as Record<string, unknown>;
-      const budgets: Record<string, number> = {};
-      for (const [category, value] of Object.entries(parsed)) {
-        if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-          budgets[category] = value;
-        }
-      }
-      return budgets;
-    } catch {
-      return {};
+      this.entries.set(restored.transactions);
+      this.budgets.set(restored.budgets);
+      this.selectedMonth.set(getMonthKey(new Date()));
+      this.dataWarning.set(null);
+      this.backupMessage.set('Backup importado com sucesso.');
+    } catch (error) {
+      this.backupMessage.set(
+        error instanceof Error ? error.message : 'Não foi possível importar este arquivo.'
+      );
     }
   }
 }

@@ -1,4 +1,6 @@
 <section class="dashboard">
+  <p class="data-warning" role="alert" *ngIf="dataWarning()">{{ dataWarning() }}</p>
+
   <header class="dashboard-header">
     <div class="headline">
       <span class="eyebrow">Painel financeiro</span>
@@ -202,6 +204,29 @@
     <p class="recent-more" *ngIf="recentTotal() > recentEntries().length">
       Mostrando {{ recentEntries().length }} de {{ recentTotal() }} movimentações deste mês.
     </p>
+  </section>
+
+  <section class="backup-card card">
+    <div class="card-top">
+      <div>
+        <span class="eyebrow">Seus dados</span>
+        <h3>Backup</h3>
+      </div>
+    </div>
+    <p class="backup-text">
+      Suas movimentações ficam salvas só neste navegador. Exporte um backup para não perder nada ao trocar de aparelho.
+    </p>
+    <p class="backup-text" [class.backup-reminder]="backupReminder()">
+      {{ lastBackupLabel() }}<span *ngIf="backupReminder()"> Que tal fazer um agora?</span>
+    </p>
+    <div class="backup-actions">
+      <button type="button" class="primary-button" (click)="exportBackup()">Exportar backup</button>
+      <label class="ghost-button backup-import">
+        Importar backup
+        <input type="file" accept="application/json,.json" (change)="importBackup($event)" hidden />
+      </label>
+    </div>
+    <p class="backup-message" role="status" *ngIf="backupMessage()">{{ backupMessage() }}</p>
   </section>
 
   <div class="page-footer">
