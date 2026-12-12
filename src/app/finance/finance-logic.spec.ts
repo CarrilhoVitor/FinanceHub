@@ -1,6 +1,11 @@
 import { Transaction } from './finance-data';
 import {
+  addMonthsToStorageDate,
   availableMonths,
+  buildSeries,
+  futureSeriesEntries,
+  isFutureEntry,
+  splitInstallments,
   categoriesForType,
   categoryBudgets,
   categoryDistribution,
@@ -207,5 +212,58 @@ describe('relatórios', () => {
     expect(shares[0].spent).toBe(800);
     expect(shares[0].percent).toBeCloseTo((800 / 1200) * 100);
     expect(categoryDistribution([])).toEqual([]);
+  });
+
+  it('soma meses prendendo o dia ao fim do mês', () => {
+    expect(addMonthsToStorageDate('31/01/26', 1)).toBe('28/02/26');
+    expect(addMonthsToStorageDate('31/01/26', 2)).toBe('31/03/26');
+    expect(addMonthsToStorageDate('15/12/26', 1)).toBe('15/01/27');
+  });
+
+  it('divide parcelas com ajuste de centavos na última', () => {
+    expect(splitInstallments(100, 3)).toEqual([33.33, 33.33, 33.34]);
+    expect(splitInstallments(1200, 12).every((value) => value === 100)).toBe(true);
+    const parts = splitInstallments(999.99, 7);
+    expect(parts.reduce((sum, value) => sum + value, 0)).toBeCloseTo(999.99);
+  });
+
+  it('gera série recorrente mensal com mesmo valor', () => {
+    const series = buildSeries(
+      { type: 'expense', description: 'Aluguel', category: 'Moradia', amount: 1500, date: '10/12/26' },
+      'recurring',
+      3,
+      1000
+    );
+    expect(series.map((entry) => entry.date)).toEqual(['10/12/26', '10/01/27', '10/02/27']);
+    expect(series.every((entry) => entry.amount === 1500 && entry.seriesId === 1000)).toBe(true);
+  });
+
+  it('gera parcelamento numerado dividindo o total', () => {
+    const series = buildSeries(
+      { type: 'expense', description: 'Celular', category: 'Lazer', amount: 100, date: '05/12/26' },
+      'installment',
+      3,
+      2000
+    );
+    expect(series.map((entry) => entry.description)).toEqual([
+      'Celular (1/3)',
+      'Celular (2/3)',
+      'Celular (3/3)',
+    ]);
+    expect(series.map((entry) => entry.amount)).toEqual([33.33, 33.33, 33.34]);
+    expect(series[1].installmentCurrent).toBe(2);
+  });
+
+  it('identifica previstas e futuras da série preservando realizadas', () => {
+    const series = buildSeries(
+      { type: 'expense', description: 'Academia', category: 'Saúde', amount: 100, date: '10/11/26' },
+      'recurring',
+      4,
+      3000
+    );
+    expect(isFutureEntry(series[0], '12/12/26')).toBe(false);
+    expect(isFutureEntry(series[2], '12/12/26')).toBe(true);
+    const future = futureSeriesEntries(series, series[0], '12/12/26');
+    expect(future.map((entry) => entry.date)).toEqual(['10/01/27', '10/02/27']);
   });
 });

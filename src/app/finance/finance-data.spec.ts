@@ -122,3 +122,33 @@ describe('shouldRemindBackup', () => {
     expect(shouldRemindBackup(5, '2026-12-10T10:00:00Z', now)).toBe(false);
   });
 });
+
+describe('campos de série', () => {
+  it('preserva série válida e ignora campos de série inválidos', () => {
+    const withSeries = validateTransaction({
+      ...valid,
+      seriesId: 42,
+      seriesKind: 'installment',
+      installmentCurrent: 2,
+      installmentTotal: 12,
+    });
+    expect(withSeries?.seriesId).toBe(42);
+    expect(withSeries?.installmentCurrent).toBe(2);
+
+    const invalid = validateTransaction({
+      ...valid,
+      seriesId: 'x',
+      seriesKind: 'semanal',
+      installmentCurrent: 13,
+      installmentTotal: 12,
+    });
+    expect(invalid).not.toBeNull();
+    expect(invalid?.seriesId).toBeUndefined();
+    expect(invalid?.seriesKind).toBeUndefined();
+    expect(invalid?.installmentCurrent).toBeUndefined();
+  });
+
+  it('dados antigos sem série continuam válidos', () => {
+    expect(validateTransaction(valid)?.seriesId).toBeUndefined();
+  });
+});

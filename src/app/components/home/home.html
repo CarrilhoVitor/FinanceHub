@@ -118,6 +118,33 @@
           </div>
         </div>
 
+        <div class="field-row two-columns" *ngIf="editingId === null">
+          <div class="field-group">
+            <label for="repetition">Repetição</label>
+            <select id="repetition" [(ngModel)]="repetition" name="repetition">
+              <option value="none">Não repete</option>
+              <option value="recurring">Recorrente mensal</option>
+              <option value="installment">Parcelado</option>
+            </select>
+          </div>
+          <div class="field-group" *ngIf="repetition !== 'none'">
+            <label for="repeatCount">{{ repetition === 'installment' ? 'Parcelas' : 'Meses' }}</label>
+            <input id="repeatCount" type="number" [(ngModel)]="repeatCount" name="repeatCount" min="2" max="60" step="1" inputmode="numeric" />
+          </div>
+        </div>
+        <p class="form-hint" *ngIf="editingId === null && repetition === 'recurring'">Repete o mesmo valor todo mês, a partir da data escolhida. As ocorrências futuras aparecem como previstas e já contam no orçamento do mês delas.</p>
+        <p class="form-hint" *ngIf="editingId === null && repetition === 'installment'">Informe o valor total da compra: ele é dividido nas parcelas, uma por mês, com o ajuste de centavos na última.</p>
+
+        <div class="field-row" *ngIf="editingSeries">
+          <div class="field-group">
+            <label for="editScope">Aplicar alterações</label>
+            <select id="editScope" [(ngModel)]="editScope" name="editScope">
+              <option value="one">Só nesta movimentação</option>
+              <option value="series">Na série toda (mantém as datas)</option>
+            </select>
+          </div>
+        </div>
+
         <button class="primary-button" type="submit">{{ editingId !== null ? 'Salvar alterações' : 'Salvar' }}</button>
         <button class="ghost-button cancel-edit" type="button" *ngIf="editingId !== null" (click)="cancelEdit()">Cancelar edição</button>
       </form>
@@ -293,6 +320,10 @@
           <span class="item-category">{{ entry.category }}</span>
           <p>{{ entry.description }}</p>
           <small>{{ entry.date }} • {{ entry.type === 'income' ? 'Receita' : 'Despesa' }}</small>
+          <span class="entry-badges" *ngIf="seriesLabel(entry) || isPlanned(entry)">
+            <span class="entry-badge" *ngIf="seriesLabel(entry)">{{ seriesLabel(entry) }}</span>
+            <span class="entry-badge planned" *ngIf="isPlanned(entry)">Prevista</span>
+          </span>
         </div>
         <div class="history-actions">
           <strong [class.income]="entry.type === 'income'" [class.expense]="entry.type === 'expense'">{{ entry.amount | currency:'BRL':'symbol':'1.0-0' }}</strong>
@@ -312,8 +343,16 @@
     </div>
   </section>
 
+  <div class="undo-banner" role="status" *ngIf="pendingSeriesDelete() as pending">
+    <span>"{{ pending.description }}" faz parte de uma série. Remover só esta ou as ocorrências futuras da série? As já realizadas ficam.</span>
+    <button type="button" class="ghost-button" (click)="confirmSeriesDelete('one')">Só esta</button>
+    <button type="button" class="ghost-button" (click)="confirmSeriesDelete('future')">Futuras da série</button>
+    <button type="button" class="ghost-button" (click)="cancelSeriesDelete()">Cancelar</button>
+  </div>
+
   <div class="undo-banner" role="status" *ngIf="lastDeleted() as deleted">
-    <span>Movimentação "{{ deleted.entry.description }}" removida.</span>
+    <span *ngIf="deleted.entries.length === 1">Movimentação "{{ deleted.entries[0].description }}" removida.</span>
+    <span *ngIf="deleted.entries.length > 1">{{ deleted.entries.length }} movimentações da série removidas.</span>
     <button type="button" class="ghost-button" (click)="undoDelete()">Desfazer</button>
   </div>
 
