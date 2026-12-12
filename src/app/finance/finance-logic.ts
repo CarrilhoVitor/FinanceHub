@@ -167,3 +167,68 @@ export function storageDateToInput(value: string): string {
   const [day, month, year] = value.split('/');
   return `20${year}-${month}-${day}`;
 }
+
+export type HistorySort = 'recent' | 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
+
+export interface HistoryFilters {
+  query: string;
+  type: TransactionType | 'all';
+  category: string;
+}
+
+/** Remove acentos e normaliza caixa/espaços para busca. */
+export function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/** Filtra por busca na descrição/categoria, tipo e categoria (combináveis). */
+export function filterEntries(entries: Transaction[], filters: HistoryFilters): Transaction[] {
+  const query = normalizeText(filters.query);
+  return entries.filter((entry) => {
+    if (filters.type !== 'all' && entry.type !== filters.type) {
+      return false;
+    }
+    if (filters.category !== 'all' && entry.category !== filters.category) {
+      return false;
+    }
+    if (query) {
+      const haystack = normalizeText(`${entry.description} ${entry.category}`);
+      if (!haystack.includes(query)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function storageDateValue(value: string): number {
+  const [day, month, year] = value.split('/').map(Number);
+  return new Date(2000 + year, month - 1, day).getTime();
+}
+
+/** Ordena o histórico; 'recent' mantém a ordem atual (mais recentes primeiro). */
+export function sortEntries(entries: Transaction[], sort: HistorySort): Transaction[] {
+  if (sort === 'recent') {
+    return entries;
+  }
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      let diff = 0;
+      if (sort === 'date-desc') {
+        diff = storageDateValue(b.entry.date) - storageDateValue(a.entry.date);
+      } else if (sort === 'date-asc') {
+        diff = storageDateValue(a.entry.date) - storageDateValue(b.entry.date);
+      } else if (sort === 'amount-desc') {
+        diff = b.entry.amount - a.entry.amount;
+      } else {
+        diff = a.entry.amount - b.entry.amount;
+      }
+      return diff !== 0 ? diff : a.index - b.index;
+    })
+    .map(({ entry }) => entry);
+}

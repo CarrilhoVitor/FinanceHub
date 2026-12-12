@@ -184,12 +184,58 @@
       </div>
     </div>
 
+    <div class="history-controls">
+      <label class="history-search">
+        <span class="sr-only">Buscar no histórico</span>
+        <input
+          type="search"
+          placeholder="Buscar por descrição ou categoria"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          name="historySearch"
+          autocomplete="off"
+        />
+      </label>
+      <div class="history-filters">
+        <label>
+          <span class="sr-only">Tipo</span>
+          <select [ngModel]="filterType()" (ngModelChange)="filterType.set($event)" name="filterType">
+            <option value="all">Receitas e despesas</option>
+            <option value="income">Só receitas</option>
+            <option value="expense">Só despesas</option>
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Categoria</span>
+          <select [ngModel]="filterCategory()" (ngModelChange)="filterCategory.set($event)" name="filterCategory">
+            <option value="all">Todas as categorias</option>
+            <option *ngFor="let option of historyCategories()" [value]="option">{{ option }}</option>
+          </select>
+        </label>
+        <label>
+          <span class="sr-only">Ordenar</span>
+          <select [ngModel]="sortOrder()" (ngModelChange)="sortOrder.set($event)" name="sortOrder">
+            <option value="recent">Mais recentes</option>
+            <option value="date-desc">Data: mais nova primeiro</option>
+            <option value="date-asc">Data: mais antiga primeiro</option>
+            <option value="amount-desc">Valor: maior primeiro</option>
+            <option value="amount-asc">Valor: menor primeiro</option>
+          </select>
+        </label>
+        <button type="button" class="ghost-button" *ngIf="hasActiveFilters()" (click)="clearFilters()">Limpar filtros</button>
+      </div>
+      <p class="history-count" *ngIf="hasActiveFilters()">
+        {{ filteredTotal() }} de {{ recentTotal() }} movimentações com os filtros atuais.
+      </p>
+    </div>
+
     <div class="history-list">
-      <div *ngIf="!recentEntries().length" class="empty-state">
-        Nenhuma movimentação em {{ selectedMonthLabel() }}. Comece adicionando suas receitas e despesas.
+      <div *ngIf="!visibleEntries().length" class="empty-state">
+        <span *ngIf="recentTotal() === 0">Nenhuma movimentação em {{ selectedMonthLabel() }}. Comece adicionando suas receitas e despesas.</span>
+        <span *ngIf="recentTotal() > 0">Nenhuma movimentação encontrada com esses filtros em {{ selectedMonthLabel() }}.</span>
       </div>
 
-      <article *ngFor="let entry of recentEntries()" class="history-item">
+      <article *ngFor="let entry of visibleEntries()" class="history-item">
         <div class="history-info">
           <span class="item-category">{{ entry.category }}</span>
           <p>{{ entry.description }}</p>
@@ -203,9 +249,14 @@
       </article>
     </div>
 
-    <p class="recent-more" *ngIf="recentTotal() > recentEntries().length">
-      Mostrando {{ recentEntries().length }} de {{ recentTotal() }} movimentações deste mês.
-    </p>
+    <div class="history-more" *ngIf="filteredTotal() > 8">
+      <p class="recent-more">
+        Mostrando {{ visibleEntries().length }} de {{ filteredTotal() }} movimentações.
+      </p>
+      <button type="button" class="ghost-button" (click)="toggleShowAllHistory()">
+        {{ showAllHistory() ? 'Mostrar menos' : 'Ver todas' }}
+      </button>
+    </div>
   </section>
 
   <div class="undo-banner" role="status" *ngIf="lastDeleted() as deleted">

@@ -5,9 +5,12 @@ import {
   categoryBudgets,
   daysLeftInMonth,
   entriesOfMonth,
+  filterEntries,
   formatMonthLabel,
   getMonthKey,
   inputDateToStorage,
+  normalizeText,
+  sortEntries,
   storageDateToInput,
   sumByType,
   todayInputDate,
@@ -127,5 +130,37 @@ describe('categorias por tipo e datas do formulário', () => {
 
   it('gera a data de hoje no formato do input', () => {
     expect(todayInputDate(new Date(2026, 0, 3))).toBe('2026-01-03');
+  });
+});
+
+describe('busca, filtros e ordenação do histórico', () => {
+  const history: Transaction[] = [
+    tx({ description: 'Salário de dezembro', type: 'income', category: 'Salário', amount: 5000, date: '01/12/26' }),
+    tx({ description: 'Mercado do mês', category: 'Alimentação', amount: 800, date: '03/12/26' }),
+    tx({ description: 'Cinema com a família', category: 'Lazer', amount: 120, date: '10/12/26' }),
+    tx({ description: 'Aluguel', category: 'Moradia', amount: 1500, date: '05/12/26' }),
+  ];
+
+  it('busca sem diferenciar acento nem caixa', () => {
+    expect(normalizeText('Alimentação')).toBe('alimentacao');
+    const found = filterEntries(history, { query: 'salario', type: 'all', category: 'all' });
+    expect(found).toHaveLength(1);
+    expect(found[0].description).toContain('Salário');
+    expect(filterEntries(history, { query: 'ALIMENTACAO', type: 'all', category: 'all' })).toHaveLength(1);
+  });
+
+  it('combina busca, tipo e categoria', () => {
+    expect(filterEntries(history, { query: '', type: 'expense', category: 'all' })).toHaveLength(3);
+    expect(filterEntries(history, { query: '', type: 'income', category: 'Lazer' })).toHaveLength(0);
+    expect(filterEntries(history, { query: 'mercado', type: 'expense', category: 'Alimentação' })).toHaveLength(1);
+    expect(filterEntries(history, { query: '', type: 'all', category: 'all' })).toHaveLength(4);
+  });
+
+  it('ordena por data e por valor sem perder o padrão recente', () => {
+    expect(sortEntries(history, 'recent')).toEqual(history);
+    expect(sortEntries(history, 'date-asc')[0].description).toContain('Salário');
+    expect(sortEntries(history, 'date-desc')[0].description).toContain('Cinema');
+    expect(sortEntries(history, 'amount-desc')[0].amount).toBe(5000);
+    expect(sortEntries(history, 'amount-asc')[0].amount).toBe(120);
   });
 });

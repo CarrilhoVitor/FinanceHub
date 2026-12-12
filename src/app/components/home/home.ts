@@ -17,15 +17,18 @@ import {
 import {
   CategoryBudget,
   ESSENTIAL_CATEGORIES,
+  HistorySort,
   availableMonths,
   categoriesForType,
   categoryBudgets,
   daysLeftInMonth,
   entriesOfMonth,
   entryMonth,
+  filterEntries,
   formatMonthLabel,
   getMonthKey,
   inputDateToStorage,
+  sortEntries,
   storageDateToInput,
   sumByType,
   todayInputDate,
@@ -106,6 +109,12 @@ export class Home {
   protected editingId: number | null = null;
   protected readonly lastDeleted = signal<{ entry: Transaction; index: number } | null>(null);
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+  protected readonly searchQuery = signal('');
+  protected readonly filterType = signal<TransactionType | 'all'>('all');
+  protected readonly filterCategory = signal('all');
+  protected readonly sortOrder = signal<HistorySort>('recent');
+  protected readonly showAllHistory = signal(false);
 
   protected get formCategories(): string[] {
     return categoriesForType(this.type);
@@ -192,12 +201,53 @@ export class Home {
     categoryBudgets(this.filteredEntriesByMonth(), this.budgets(), this.daysLeftInMonth())
   );
 
-  /** Movimentações do mês selecionado, as mais recentes primeiro. */
-  protected readonly recentEntries = computed(() =>
-    this.filteredEntriesByMonth().slice(0, RECENT_LIMIT)
+  /** Categorias presentes no mês selecionado, para o filtro do histórico. */
+  protected readonly historyCategories = computed(() =>
+    [...new Set(this.filteredEntriesByMonth().map((entry) => entry.category))].sort((a, b) =>
+      a.localeCompare(b, 'pt-BR')
+    )
   );
 
+  protected readonly hasActiveFilters = computed(
+    () =>
+      this.searchQuery().trim() !== '' ||
+      this.filterType() !== 'all' ||
+      this.filterCategory() !== 'all' ||
+      this.sortOrder() !== 'recent'
+  );
+
+  /** Histórico do mês já filtrado e ordenado. */
+  protected readonly filteredHistory = computed(() =>
+    sortEntries(
+      filterEntries(this.filteredEntriesByMonth(), {
+        query: this.searchQuery(),
+        type: this.filterType(),
+        category: this.filterCategory(),
+      }),
+      this.sortOrder()
+    )
+  );
+
+  protected readonly visibleEntries = computed(() =>
+    this.showAllHistory()
+      ? this.filteredHistory()
+      : this.filteredHistory().slice(0, RECENT_LIMIT)
+  );
+
+  protected readonly filteredTotal = computed(() => this.filteredHistory().length);
   protected readonly recentTotal = computed(() => this.filteredEntriesByMonth().length);
+
+  protected clearFilters() {
+    this.searchQuery.set('');
+    this.filterType.set('all');
+    this.filterCategory.set('all');
+    this.sortOrder.set('recent');
+    this.showAllHistory.set(false);
+  }
+
+  protected toggleShowAllHistory() {
+    this.showAllHistory.update((current) => !current);
+  }
 
   constructor() {
     effect(() => {
@@ -322,6 +372,7 @@ export class Home {
     const index = months.indexOf(this.selectedMonth());
     if (index > 0) {
       this.selectedMonth.set(months[index - 1]);
+      this.showAllHistory.set(false);
     }
   }
 
@@ -330,6 +381,7 @@ export class Home {
     const index = months.indexOf(this.selectedMonth());
     if (index >= 0 && index < months.length - 1) {
       this.selectedMonth.set(months[index + 1]);
+      this.showAllHistory.set(false);
     }
   }
 
