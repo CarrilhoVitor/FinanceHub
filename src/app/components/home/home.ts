@@ -39,6 +39,7 @@ import {
   sumByType,
   todayInputDate,
 } from '../../finance/finance-logic';
+import { StatementRow, exportCsv, parseStatement } from '../../finance/finance-csv';
 
 export type { Transaction, TransactionType } from '../../finance/finance-data';
 export type { CategoryBudget } from '../../finance/finance-logic';
@@ -136,6 +137,8 @@ export class Home {
   protected readonly lastBackupAt = signal<string | null>(this.initial.lastBackupAt);
   protected readonly dataWarning = signal<string | null>(this.initial.warning);
   protected readonly backupMessage = signal<string | null>(null);
+  protected readonly importPreview = signal<(StatementRow & { include: boolean })[] | null>(null);
+  protected readonly importMessage = signal<string | null>(null);
 
   protected readonly backupReminder = computed(() =>
     shouldRemindBackup(this.entries().length, this.lastBackupAt())
@@ -537,6 +540,91 @@ export class Home {
     if (!this.availableMonths().includes(this.selectedMonth())) {
       this.selectedMonth.set(getMonthKey(new Date()));
     }
+  }
+
+  protected categoriesOf(type: TransactionType): string[] {
+    return categoriesForType(type);
+  }
+
+  /** Lê o extrato CSV e monta a prévia, sem salvar nada ainda. */
+  protected async previewStatement(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    try {
+      const { rows, skipped } = parseStatement(await file.text(), this.entries());
+      if (!rows.length) {
+        this.importMessage.set('Nenhuma movimentação válida encontrada neste arquivo.');
+        this.importPreview.set(null);
+        return;
+      }
+      this.importPreview.set(rows.map((row) => ({ ...row, include: !row.duplicate })));
+      const duplicates = rows.filter((row) => row.duplicate).length;
+      this.importMessage.set(
+        `${rows.length} movimentação(ões) encontradas` +
+          (duplicates ? `, ${duplicates} duplicada(s) desmarcada(s)` : '') +
+          (skipped ? `, ${skipped} linha(s) ignorada(s)` : '') +
+          '. Confira e confirme a importação.'
+      );
+    } catch (error) {
+      this.importPreview.set(null);
+      this.importMessage.set(
+        error instanceof Error ? error.message : 'Não foi possível ler este arquivo.'
+      );
+    }
+  }
+
+  protected confirmImport() {
+    const preview = this.importPreview();
+    if (!preview) {
+      return;
+    }
+    const selected = preview.filter((row) => row.include);
+    if (!selected.length) {
+      this.importMessage.set('Nenhuma movimentação selecionada para importar.');
+      return;
+    }
+    const baseId = Date.now();
+    const imported: Transaction[] = selected.map((row, index) => ({
+      id: baseId + index,
+      type: row.type,
+      description: row.description,
+      category: row.category,
+      amount: row.amount,
+      date: row.date,
+    }));
+    this.entries.update((current) => [...imported, ...current]);
+    this.selectedMonth.set(entryMonth(imported[0]));
+    this.importPreview.set(null);
+    this.importMessage.set(`${imported.length} movimentação(ões) importadas com sucesso.`);
+  }
+
+  protected cancelImport() {
+    this.importPreview.set(null);
+    this.importMessage.set(null);
+  }
+
+  /** Exporta as movimentações em CSV (mês selecionado ou todas). */
+  protected exportStatementCsv(scope: 'month' | 'all') {
+    const entries = scope === 'month' ? this.filteredEntriesByMonth() : this.entries();
+    if (!entries.length) {
+      this.importMessage.set('Não há movimentações para exportar.');
+      return;
+    }
+    const blob = new Blob([exportCsv(entries)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download =
+      scope === 'month'
+        ? `financehub-${this.selectedMonth().replace('/', '-')}.csv`
+        : 'financehub-todas.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    this.importMessage.set(`${entries.length} movimentação(ões) exportadas em CSV.`);
   }
 
   /** Baixa um arquivo .json com todas as movimentações e orçamentos. */

@@ -379,6 +379,48 @@
     <p class="backup-message" role="status" *ngIf="backupMessage()">{{ backupMessage() }}</p>
   </section>
 
+  <section class="backup-card card">
+    <div class="card-top">
+      <div>
+        <span class="eyebrow">Extrato do banco</span>
+        <h3>Importar CSV</h3>
+      </div>
+    </div>
+    <p class="backup-text">
+      Importe o extrato em CSV do seu banco (ex.: Inter). Você confere a prévia,
+      ajusta as categorias e só então confirma — duplicadas já vêm desmarcadas.
+    </p>
+    <div class="backup-actions">
+      <label class="primary-button backup-import">
+        Escolher extrato CSV
+        <input type="file" accept="text/csv,.csv" (change)="previewStatement($event)" hidden />
+      </label>
+      <button type="button" class="ghost-button" (click)="exportStatementCsv('month')">Exportar mês em CSV</button>
+      <button type="button" class="ghost-button" (click)="exportStatementCsv('all')">Exportar tudo em CSV</button>
+    </div>
+    <p class="backup-message" role="status" *ngIf="importMessage()">{{ importMessage() }}</p>
+
+    <div class="import-preview" *ngIf="importPreview() as preview">
+      <article class="import-row" *ngFor="let row of preview" [class.duplicate]="row.duplicate">
+        <label class="import-check">
+          <input type="checkbox" [(ngModel)]="row.include" [name]="'include-' + row.date + row.description" />
+          <span>
+            <strong>{{ row.description }}</strong>
+            <small>{{ row.date }} • {{ row.type === 'income' ? 'Receita' : 'Despesa' }}<span *ngIf="row.duplicate"> • duplicada</span></small>
+          </span>
+        </label>
+        <select [(ngModel)]="row.category" [name]="'category-' + row.date + row.description" aria-label="Categoria">
+          <option *ngFor="let option of categoriesOf(row.type)" [value]="option">{{ option }}</option>
+        </select>
+        <strong [class.income]="row.type === 'income'" [class.expense]="row.type === 'expense'">{{ row.amount | currency:'BRL':'symbol':'1.2-2' }}</strong>
+      </article>
+      <div class="backup-actions">
+        <button type="button" class="primary-button" (click)="confirmImport()">Confirmar importação</button>
+        <button type="button" class="ghost-button" (click)="cancelImport()">Cancelar</button>
+      </div>
+    </div>
+  </section>
+
   <div class="page-footer">
     <button type="button" class="danger-button" (click)="deleteMonthEntries()">
       Apagar dados deste mês
